@@ -532,68 +532,20 @@ document.addEventListener('DOMContentLoaded', () => {
   initThreeBg();
 
   // 10. PROJECTS CAROUSEL CONTROLLER
+  // The cards sit in a native horizontal scroller with CSS scroll-snap (see style.css), so a
+  // trackpad two-finger swipe, Shift + mouse wheel, a touch swipe or keyboard focus all scroll
+  // it natively, with momentum, and it settles on a card. Mouse click-and-drag is added below.
   function initProjectsCarousel() {
     const track = document.getElementById('projects-track');
-    const prevBtn = document.getElementById('projects-prev');
-    const nextBtn = document.getElementById('projects-next');
-    if (!track || !prevBtn || !nextBtn) return;
+    const viewport = track ? track.parentElement : null;
+    if (!track || !viewport) return;
 
     const cards = Array.from(track.children);
     if (cards.length === 0) return;
 
-    let currentIndex = 0;
-
-    function getVisibleCardsCount() {
-      const width = window.innerWidth;
-      if (width >= 1024) return 3;
-      if (width >= 640) return 2;
-      return 1;
-    }
-
-    function getCardWidth() {
-      return (cards[0].offsetWidth || 310) + 30; // card width + gap
-    }
-
-    function updateCarousel() {
-      const visibleCards = getVisibleCardsCount();
-      const cardWidth = getCardWidth();
-      const maxIndex = Math.max(0, cards.length - visibleCards);
-
-      if (currentIndex > maxIndex) {
-        currentIndex = maxIndex;
-      }
-
-      const translateAmount = -currentIndex * cardWidth;
-      track.style.transform = `translateX(${translateAmount}px)`;
-
-      // Update button disabled state
-      if (currentIndex === 0) {
-        prevBtn.classList.add('disabled');
-      } else {
-        prevBtn.classList.remove('disabled');
-      }
-
-      if (currentIndex >= maxIndex) {
-        nextBtn.classList.add('disabled');
-      } else {
-        nextBtn.classList.remove('disabled');
-      }
-    }
-
-    function goTo(index) {
-      const maxIndex = Math.max(0, cards.length - getVisibleCardsCount());
-      const target = Math.min(Math.max(index, 0), maxIndex);
-      if (target === currentIndex) return;
-      currentIndex = target;
-      closeFlippedCards();
-      updateCarousel();
-    }
-
-    prevBtn.addEventListener('click', () => goTo(currentIndex - 1));
-    nextBtn.addEventListener('click', () => goTo(currentIndex + 1));
-
     // Tap-to-flip for touch screens, which have no hover. Mouse users keep the CSS :hover flip.
     const canHover = window.matchMedia('(hover: hover)');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function closeFlippedCards() {
       cards.forEach(card => card.classList.remove('hovered'));
@@ -615,54 +567,105 @@ document.addEventListener('DOMContentLoaded', () => {
       closeFlippedCards();
     });
 
-    // Keyboard: when Tab reaches a link inside a card that is off to the side, slide the
-    // carousel so that card is visible (otherwise focus lands on an invisible link).
-    track.addEventListener('focusin', (e) => {
-      const index = cards.indexOf(e.target.closest('.uno-card'));
-      if (index === -1) return;
-      const visible = getVisibleCardsCount();
-      if (index < currentIndex) {
-        goTo(index);
-      } else if (index >= currentIndex + visible) {
-        goTo(index - visible + 1);
-      }
-    });
-
-    // The viewport must never scroll natively: focus / find-in-page used to scroll it (it was
-    // overflow:hidden), desyncing it from the transform-based position until reload.
-    // CSS now uses overflow:clip; this resets any scroll in browsers without clip support.
-    const viewport = track.parentElement;
+    // Sliding the row closes a card that was flipped by a tap. While it moves, .is-scrolling
+    // also keeps the card under a still mouse cursor face-up (see style.css).
+    let scrollTimer = null;
     viewport.addEventListener('scroll', () => {
-      if (viewport.scrollLeft !== 0) viewport.scrollLeft = 0;
-    });
-
-    // Touch support for swiping
-    let touchStartX = 0;
-    let touchStartY = 0;
-
-    track.addEventListener('touchstart', (e) => {
-      touchStartX = e.changedTouches[0].screenX;
-      touchStartY = e.changedTouches[0].screenY;
+      closeFlippedCards();
+      if (!viewport.classList.contains('is-scrolling')) viewport.classList.add('is-scrolling');
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => viewport.classList.remove('is-scrolling'), 150);
     }, { passive: true });
 
-    track.addEventListener('touchend', (e) => {
-      const dx = e.changedTouches[0].screenX - touchStartX;
-      const dy = e.changedTouches[0].screenY - touchStartY;
-      handleSwipe(dx, dy);
-    }, { passive: true });
+    // ---- Mouse: click-and-drag the row ----
+    const DRAG_THRESHOLD = 6; // px a press must move before it counts as a drag (keeps clicks working)
+    const MIN_SWIPE = 40;     // a drag at least this long always moves on to the next/previous card
+    let drag = null;
+    let suppressClick = false;
+    let settleTimer = null;
 
-    function handleSwipe(dx, dy) {
-      const swipeThreshold = 50;
-      // Ignore mostly-vertical gestures: they are page scrolls that drifted sideways
-      if (Math.abs(dx) < swipeThreshold || Math.abs(dx) < Math.abs(dy)) return;
-      goTo(dx < 0 ? currentIndex + 1 : currentIndex - 1);
+    // Scroll positions where each card lines up with the left edge (the CSS snap points)
+    function snapPositions() {
+      const style = getComputedStyle(viewport);
+      const offset = parseFloat(style.paddingLeft) - (parseFloat(style.scrollPaddingLeft) || 0);
+      const max = viewport.scrollWidth - viewport.clientWidth;
+      const positions = cards.map(card => Math.min(max, Math.max(0, Math.round(offset + card.offsetLeft))));
+      return [...new Set(positions)];
     }
 
-    window.addEventListener('resize', updateCarousel);
-    updateCarousel();
-    
-    // Tiny delay to ensure layout is fully computed on load
-    setTimeout(updateCarousel, 100);
+    function nearest(positions, value) {
+      return positions.reduce((best, p) => (Math.abs(p - value) < Math.abs(best - value) ? p : best));
+    }
+
+    // Glide to a card with snapping switched off, then switch it back on once there
+    function settleTo(left) {
+      const finish = () => {
+        clearTimeout(settleTimer);
+        viewport.removeEventListener('scrollend', finish);
+        viewport.classList.remove('is-settling');
+      };
+      viewport.classList.add('is-settling');
+      viewport.addEventListener('scrollend', finish);
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(finish, 800); // fallback for browsers without the 'scrollend' event
+      viewport.scrollTo({ left, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    }
+
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { id: e.pointerId, startX: e.clientX, lastX: e.clientX, startScroll: viewport.scrollLeft, active: false };
+    });
+
+    viewport.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.startX;
+      if (!drag.active) {
+        if (Math.abs(dx) < DRAG_THRESHOLD) return;
+        drag.active = true;
+        viewport.setPointerCapture(e.pointerId);
+        viewport.classList.add('is-dragging');
+        const selection = window.getSelection();
+        if (selection) selection.removeAllRanges();
+      }
+      viewport.scrollLeft = drag.startScroll - dx;
+      drag.lastX = e.clientX;
+    });
+
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { active, startX, lastX, startScroll } = drag;
+      drag = null;
+      if (!active) return; // a plain click: let it through
+
+      viewport.classList.remove('is-dragging');
+      // The click that follows this mouseup must not open a link or flip a card
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 0);
+
+      // Settle on the card nearest to where the row was let go; a short drag still moves one card
+      const positions = snapPositions();
+      const dragged = lastX - startX;
+      let target = nearest(positions, viewport.scrollLeft);
+      const start = nearest(positions, startScroll);
+      if (target === start && Math.abs(dragged) >= MIN_SWIPE) {
+        const i = positions.indexOf(start) + (dragged < 0 ? 1 : -1);
+        target = positions[Math.min(positions.length - 1, Math.max(0, i))];
+      }
+      settleTo(target);
+    }
+
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+
+    // Stop the browser's own image/link drag-and-drop from taking over the gesture
+    viewport.addEventListener('dragstart', (e) => e.preventDefault());
+
+    viewport.addEventListener('click', (e) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true); // capture phase: runs before the link / card handlers
   }
 
   initProjectsCarousel();

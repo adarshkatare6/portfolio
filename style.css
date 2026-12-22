@@ -808,81 +808,61 @@ section {
   justify-content: center;
 }
 
+/* A native horizontal scroller: trackpad two-finger swipe, Shift + mouse wheel, touch swipe and
+   keyboard focus all scroll it (with momentum), and it settles on a card. Mouse click-and-drag
+   is added in script.js. */
 .projects-carousel-viewport {
-  overflow: hidden;
-  /* clip (unlike hidden) can't be scrolled by focus or find-in-page, which used to shift
-     the cards out of sync with the arrows; hidden stays as the fallback for old browsers */
-  overflow: clip;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 80px; /* snap cards to the content edge, not into the zoom-room padding */
+  overscroll-behavior-x: contain; /* a sideways swipe at either end won't trigger browser back/forward */
+  scrollbar-width: none; /* no scrollbar: swipe or drag instead */
   width: calc(100% + 160px);
   padding: 110px 80px; /* Add vertical and horizontal padding to prevent clipping on scale zoom */
   margin: -110px -80px; /* Negate the padding to keep spacing correct */
 }
 
+.projects-carousel-viewport::-webkit-scrollbar {
+  display: none;
+}
+
 .projects-track {
+  position: relative; /* offset parent for the cards: script.js reads their offsetLeft */
   display: flex;
   gap: 30px;
-  transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1);
-  will-change: transform;
   width: max-content;
 }
 
-/* CAROUSEL CONTROLS */
-.carousel-nav-btn {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 20;
-  transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+.projects-track .uno-card {
+  scroll-snap-align: start;
 }
 
-[data-theme="light"] .carousel-nav-btn {
-  background: rgba(0, 0, 0, 0.05);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  color: #1a1a1a;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+/* Mouse: a grab cursor shows the row can be dragged */
+@media (hover: hover) {
+  .projects-carousel-viewport,
+  .projects-carousel-viewport .uno-card {
+    cursor: grab;
+  }
 }
 
-.carousel-nav-btn:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #000000;
-  box-shadow: 0 0 15px var(--accent-glow);
-  transform: translateY(-50%) scale(1.1);
+/* While dragging or gliding to a card: snapping off (it would fight the drag) */
+.projects-carousel-viewport.is-dragging,
+.projects-carousel-viewport.is-settling {
+  scroll-snap-type: none;
 }
 
-[data-theme="light"] .carousel-nav-btn:hover {
-  color: #ffffff;
+/* ...and no text selection or hover-flip of the cards passing under the cursor */
+.projects-carousel-viewport.is-dragging,
+.projects-carousel-viewport.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
-.carousel-nav-btn:active {
-  transform: translateY(-50%) scale(0.95);
-}
-
-.carousel-nav-btn.prev {
-  left: -24px;
-}
-
-.carousel-nav-btn.next {
-  right: -24px;
-}
-
-.carousel-nav-btn.disabled {
-  opacity: 0.25;
-  pointer-events: none;
-  cursor: default;
+/* Cards passing under a still cursor while the row slides (trackpad swipe, Shift + wheel) stay face-up too */
+.projects-carousel-viewport.is-dragging .uno-card:hover .uno-card-inner,
+.projects-carousel-viewport.is-scrolling .uno-card:hover .uno-card-inner {
+  transform: none;
 }
 
 /* 3D Flip Card Container */
@@ -910,15 +890,15 @@ section {
   transition: transform 0.7s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-/* Flip & zoom trigger: tap on touch screens (.hovered is toggled by script.js),
-   or keyboard focus on one of the card's links */
-.uno-card.hovered,
-.uno-card:focus-within {
+/* Flip & zoom trigger: tap on touch screens (.hovered is toggled by script.js), or keyboard
+   focus on one of the card's links. :focus-visible, not :focus-within: a mouse click on a link
+   also focuses it, and that used to leave the card stuck open. Inside :is(), browsers without
+   :has() simply skip that part and keep the .hovered trigger. */
+.uno-card:is(.hovered, :has(:focus-visible)) {
   z-index: 99; /* overlay everything */
 }
 
-.uno-card.hovered .uno-card-inner,
-.uno-card:focus-within .uno-card-inner {
+.uno-card:is(.hovered, :has(:focus-visible)) .uno-card-inner {
   transform: rotateY(180deg) scale(1.45);
 }
 
@@ -979,8 +959,7 @@ section {
 
 /* Google Color Palette Gradient Border on Card Backs when Flipped */
 .uno-card:hover .uno-card-back,
-.uno-card.hovered .uno-card-back,
-.uno-card:focus-within .uno-card-back {
+.uno-card:is(.hovered, :has(:focus-visible)) .uno-card-back {
   border: 4px solid transparent !important;
   background-image: linear-gradient(#0d0d0c, #0d0d0c), 
                     linear-gradient(135deg, #4285F4, #EA4335, #FBBC05, #34A853) !important;
@@ -992,8 +971,7 @@ section {
 }
 
 [data-theme="light"] .uno-card:hover .uno-card-back,
-[data-theme="light"] .uno-card.hovered .uno-card-back,
-[data-theme="light"] .uno-card:focus-within .uno-card-back {
+[data-theme="light"] .uno-card:is(.hovered, :has(:focus-visible)) .uno-card-back {
   border: 4px solid transparent !important;
   background-image: linear-gradient(#ffffff, #ffffff), 
                     linear-gradient(135deg, #4285F4, #EA4335, #FBBC05, #34A853) !important;
@@ -2155,8 +2133,7 @@ footer {
 
   /* Flip cards in place on small screens: zoomed 1.45x a card is wider than the phone
      (the :hover variant is in the "(max-width: 768px) and (hover: hover)" block below) */
-  .uno-card.hovered .uno-card-inner,
-  .uno-card:focus-within .uno-card-inner {
+  .uno-card:is(.hovered, :has(:focus-visible)) .uno-card-inner {
     transform: rotateY(180deg) scale(1);
   }
 
