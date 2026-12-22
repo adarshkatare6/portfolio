@@ -6,11 +6,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 2. THEME TOGGLER
   const themeBtn = document.getElementById('theme-btn');
-  const themeIcon = document.getElementById('theme-icon');
 
-  // Retrieve saved theme or default to dark
-  const currentTheme = localStorage.getItem('portfolio-theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', currentTheme);
+  // The saved theme is applied by the inline script in <head> (before first paint);
+  // here we only need to sync the toggle icon with it.
+  const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   updateThemeIcon(currentTheme);
 
   themeBtn.addEventListener('click', () => {
@@ -18,75 +17,62 @@ document.addEventListener('DOMContentLoaded', () => {
     const newTheme = activeTheme === 'dark' ? 'light' : 'dark';
 
     document.documentElement.setAttribute('data-theme', newTheme);
-    localStorage.setItem('portfolio-theme', newTheme);
+    try {
+      localStorage.setItem('portfolio-theme', newTheme);
+    } catch (e) { /* storage unavailable (e.g. private mode): theme just won't persist */ }
     updateThemeIcon(newTheme);
   });
 
   function updateThemeIcon(theme) {
-    if (theme === 'light') {
-      themeIcon.setAttribute('data-lucide', 'moon');
-    } else {
-      themeIcon.setAttribute('data-lucide', 'sun');
-    }
-    // Re-create icons for the theme toggle button to swap sun/moon
+    // Lucide replaces each <i data-lucide> with a brand-new <svg>, so a reference to the
+    // icon element goes stale after the first render. Rebuild the icon inside the button.
+    themeBtn.innerHTML = `<i data-lucide="${theme === 'light' ? 'moon' : 'sun'}" id="theme-icon"></i>`;
     if (typeof lucide !== 'undefined') {
-      lucide.createIcons({
-        attrs: {
-          class: 'theme-icon'
-        },
-        nameAttr: 'data-lucide'
-      });
+      lucide.createIcons({ root: themeBtn });
     }
   }
 
   // 3. SMOOTH ANCHOR LINK NAVIGATION
-  const navLinks = document.querySelectorAll('.nav-links a, .skill-tag-link, .footer-back-to-top, .hero-btn');
-  navLinks.forEach(link => {
-    link.addEventListener('click', function (e) {
-      const targetId = this.getAttribute('href');
-      if (targetId.startsWith('#')) {
-        e.preventDefault();
-        const targetElement = document.querySelector(targetId);
-        if (targetElement) {
-          const navbarOffset = 100;
-          const elementPosition = targetElement.getBoundingClientRect().top;
-          const offsetPosition = elementPosition + window.pageYOffset - navbarOffset;
-
-          window.scrollTo({
-            top: offsetPosition,
-            behavior: 'smooth'
-          });
-        }
-      }
-    });
-  });
+  // Handled natively by CSS (html { scroll-behavior: smooth; scroll-padding-top: 100px; }).
+  // The old JS handler called preventDefault(), so the URL hash never updated and keyboard
+  // focus stayed in the navbar (the next Tab jumped the page back up to the hero).
 
   // 4. SCROLLSPY (NAVBAR ACTIVE LINK HIGHLIGHT)
-  const sections = document.querySelectorAll('section');
   const navItems = document.querySelectorAll('.nav-item');
+  // Only track sections that have a navbar link. A section without one (e.g. #profiles)
+  // keeps the previous link highlighted instead of leaving none active.
+  const spySections = Array.from(navItems)
+    .map(item => {
+      const anchor = item.querySelector('a');
+      const href = anchor ? anchor.getAttribute('href') : '';
+      return href && href.startsWith('#') ? document.querySelector(href) : null;
+    })
+    .filter(Boolean);
 
   function updateActiveNavItem() {
-    let currentSectionId = 'home';
+    if (!spySections.length) return;
     const scrollPosition = window.scrollY + 150; // offset for triggers
+    const atPageBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
 
-    sections.forEach(section => {
-      const sectionTop = section.offsetTop;
-      const sectionHeight = section.offsetHeight;
-      if (scrollPosition >= sectionTop && scrollPosition < sectionTop + sectionHeight) {
-        currentSectionId = section.getAttribute('id');
+    let current = spySections[0];
+    spySections.forEach(section => {
+      if (atPageBottom) {
+        // On tall screens the last section can never reach the trigger line
+        if (section.offsetTop > current.offsetTop) current = section;
+      } else if (section.offsetTop <= scrollPosition && section.offsetTop >= current.offsetTop) {
+        current = section;
       }
     });
 
     navItems.forEach(item => {
-      item.classList.remove('active');
       const itemAnchor = item.querySelector('a');
-      if (itemAnchor && itemAnchor.getAttribute('href') === `#${currentSectionId}`) {
-        item.classList.add('active');
-      }
+      item.classList.toggle('active', !!itemAnchor && itemAnchor.getAttribute('href') === `#${current.id}`);
     });
   }
 
-  window.addEventListener('scroll', updateActiveNavItem);
+  window.addEventListener('scroll', updateActiveNavItem, { passive: true });
+  window.addEventListener('resize', updateActiveNavItem);
+  updateActiveNavItem(); // correct highlight when the page loads already scrolled (refresh / #hash)
 
   // 5. HERO STATS COUNTER ANIMATION
   const statNumbers = document.querySelectorAll('.stat-number');
@@ -200,23 +186,34 @@ document.addEventListener('DOMContentLoaded', () => {
     animateWaveLine();
   }
 
-  // 8. CONTACT FORM SUBMISSION WRAPPER (Prevents redirection if using placeholders)
+  // 8. CONTACT FORM SUBMISSION
+  // While the form still points at the Formspree placeholder, the message used to be thrown
+  // away. Instead, open the visitor's email client with the message pre-filled.
+  // Once a real Formspree endpoint is set in the form's action, the form submits normally.
   const contactForm = document.getElementById('contact-form-element');
   if (contactForm) {
     contactForm.addEventListener('submit', (e) => {
-      const formAction = contactForm.getAttribute('action');
-      if (formAction.includes('placeholder')) {
-        e.preventDefault();
-        alert('Thank you for reaching out! This is a placeholder action. In a live environment, Formspree or your API endpoint will receive this message.');
-        contactForm.reset();
-      }
+      const formAction = contactForm.getAttribute('action') || '';
+      if (!formAction.includes('placeholder')) return;
+
+      e.preventDefault();
+      const mailLink = document.querySelector('#contact a[href^="mailto:"]');
+      const recipient = mailLink ? mailLink.getAttribute('href').replace(/^mailto:/, '') : '';
+      const data = new FormData(contactForm);
+      const name = String(data.get('name') || '').trim();
+      const email = String(data.get('email') || '').trim();
+      const message = String(data.get('message') || '').trim();
+
+      const subject = `Portfolio contact from ${name}`;
+      const body = `${message}\n\n${name}\n${email}`;
+      window.location.href = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     });
   }
 
   // 9. THREE.JS INTERACTIVE NODE BACKGROUND
   function initThreeBg() {
     const canvas = document.getElementById('bg-canvas');
-    if (!canvas) return;
+    if (!canvas || typeof THREE === 'undefined') return; // CDN blocked/offline: skip the decoration
 
     let renderer, scene, camera;
     let particlesGroup;
@@ -227,8 +224,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let pointCloud, linesMesh;
 
     // Bounds for particle movement (wider screen spread coordinates, dynamically updated on resize)
-    let boundsX = window.innerWidth * 1.3;
-    let boundsY = window.innerHeight * 1.3;
+    const BOUNDS_SCALE = 1.3; // same factor on load and on resize, so the field doesn't spread out after a resize
+    let boundsX = window.innerWidth * BOUNDS_SCALE;
+    let boundsY = window.innerHeight * BOUNDS_SCALE;
     const boundsZ = 800;
 
     let boundsXHalf = boundsX / 2;
@@ -244,6 +242,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Animation loop controller
     let animationFrameId = null;
     let isPaused = false;
+    // Users who ask for reduced motion get a single static frame instead of a drifting field
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Mouse tracking for parallax
     let mouseX = 0, mouseY = 0;
@@ -387,10 +387,12 @@ document.addEventListener('DOMContentLoaded', () => {
       renderer.setSize(window.innerWidth, window.innerHeight);
 
       // Dynamically scale particle limits on screen dimensions change
-      boundsX = window.innerWidth * 2.2;
-      boundsY = window.innerHeight * 2.2;
+      boundsX = window.innerWidth * BOUNDS_SCALE;
+      boundsY = window.innerHeight * BOUNDS_SCALE;
       boundsXHalf = boundsX / 2;
       boundsYHalf = boundsY / 2;
+
+      if (reduceMotion) render(); // setSize clears the canvas; redraw the static frame
     }
 
     function handleVisibilityChange() {
@@ -399,6 +401,9 @@ document.addEventListener('DOMContentLoaded', () => {
         cancelAnimationFrame(animationFrameId);
       } else {
         isPaused = false;
+        // Cancel the frame requested before the tab was hidden (e.g. page opened in a background
+        // tab). Otherwise it fires too and a second render loop runs at double speed.
+        cancelAnimationFrame(animationFrameId);
         animate();
       }
     }
@@ -415,10 +420,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
       pointCloud.material.needsUpdate = true;
       linesMesh.material.needsUpdate = true;
+
+      if (reduceMotion && renderer) render(); // no loop running: redraw with the new theme colours
     }
 
     function animate() {
       if (isPaused) return;
+      if (reduceMotion) {
+        render(); // one static frame, no loop
+        return;
+      }
       animationFrameId = requestAnimationFrame(animate);
       render();
     }
@@ -448,15 +459,16 @@ document.addEventListener('DOMContentLoaded', () => {
         particlePositions[i * 3 + 1] += particleVelocities[i].y;
         particlePositions[i * 3 + 2] += particleVelocities[i].z;
 
-        // Wrap boundaries
-        if (particlePositions[i * 3] < -boundsXHalf || particlePositions[i * 3] > boundsXHalf) {
-          particlePositions[i * 3] = -particlePositions[i * 3];
-        }
-        if (particlePositions[i * 3 + 1] < -boundsYHalf || particlePositions[i * 3 + 1] > boundsYHalf) {
-          particlePositions[i * 3 + 1] = -particlePositions[i * 3 + 1];
-        }
-        if (particlePositions[i * 3 + 2] < -boundsZHalf || particlePositions[i * 3 + 2] > boundsZHalf) {
-          particlePositions[i * 3 + 2] = -particlePositions[i * 3 + 2];
+        // Wrap boundaries. Clamp to the opposite edge rather than mirroring (x = -x): after the
+        // window shrinks, a mirrored particle could still be out of bounds and flip sides every frame.
+        for (let axis = 0; axis < 3; axis++) {
+          const half = axis === 0 ? boundsXHalf : axis === 1 ? boundsYHalf : boundsZHalf;
+          const idx = i * 3 + axis;
+          if (particlePositions[idx] > half) {
+            particlePositions[idx] = -half;
+          } else if (particlePositions[idx] < -half) {
+            particlePositions[idx] = half;
+          }
         }
 
         // Check distance to other particles
@@ -504,7 +516,15 @@ document.addEventListener('DOMContentLoaded', () => {
       renderer.render(scene, camera);
     }
 
-    init();
+    try {
+      init();
+    } catch (err) {
+      // No WebGL (disabled hardware acceleration, old GPU, blocked context...). This background is
+      // purely decorative, so drop it instead of letting the error stop the rest of the page's JS.
+      console.warn('Background animation disabled:', err);
+      canvas.style.display = 'none';
+      return;
+    }
     animate();
   }
 
@@ -560,51 +580,82 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    prevBtn.addEventListener('click', () => {
-      if (currentIndex > 0) {
-        currentIndex--;
-        updateCarousel();
+    function goTo(index) {
+      const maxIndex = Math.max(0, cards.length - getVisibleCardsCount());
+      const target = Math.min(Math.max(index, 0), maxIndex);
+      if (target === currentIndex) return;
+      currentIndex = target;
+      closeFlippedCards();
+      updateCarousel();
+    }
+
+    prevBtn.addEventListener('click', () => goTo(currentIndex - 1));
+    nextBtn.addEventListener('click', () => goTo(currentIndex + 1));
+
+    // Tap-to-flip for touch screens, which have no hover. Mouse users keep the CSS :hover flip.
+    const canHover = window.matchMedia('(hover: hover)');
+
+    function closeFlippedCards() {
+      cards.forEach(card => card.classList.remove('hovered'));
+    }
+
+    cards.forEach(card => {
+      card.addEventListener('click', (e) => {
+        if (canHover.matches) return;
+        if (e.target.closest('a, button')) return; // let GitHub / Live Demo links work normally
+        const shouldFlip = !card.classList.contains('hovered');
+        closeFlippedCards();
+        if (shouldFlip) card.classList.add('hovered');
+      });
+    });
+
+    // Tapping anywhere outside the cards closes a flipped card
+    document.addEventListener('click', (e) => {
+      if (canHover.matches || e.target.closest('.uno-card')) return;
+      closeFlippedCards();
+    });
+
+    // Keyboard: when Tab reaches a link inside a card that is off to the side, slide the
+    // carousel so that card is visible (otherwise focus lands on an invisible link).
+    track.addEventListener('focusin', (e) => {
+      const index = cards.indexOf(e.target.closest('.uno-card'));
+      if (index === -1) return;
+      const visible = getVisibleCardsCount();
+      if (index < currentIndex) {
+        goTo(index);
+      } else if (index >= currentIndex + visible) {
+        goTo(index - visible + 1);
       }
     });
 
-    nextBtn.addEventListener('click', () => {
-      const visibleCards = getVisibleCardsCount();
-      const maxIndex = Math.max(0, cards.length - visibleCards);
-      if (currentIndex < maxIndex) {
-        currentIndex++;
-        updateCarousel();
-      }
+    // The viewport must never scroll natively: focus / find-in-page used to scroll it (it was
+    // overflow:hidden), desyncing it from the transform-based position until reload.
+    // CSS now uses overflow:clip; this resets any scroll in browsers without clip support.
+    const viewport = track.parentElement;
+    viewport.addEventListener('scroll', () => {
+      if (viewport.scrollLeft !== 0) viewport.scrollLeft = 0;
     });
 
     // Touch support for swiping
     let touchStartX = 0;
-    let touchEndX = 0;
+    let touchStartY = 0;
 
     track.addEventListener('touchstart', (e) => {
       touchStartX = e.changedTouches[0].screenX;
+      touchStartY = e.changedTouches[0].screenY;
     }, { passive: true });
 
     track.addEventListener('touchend', (e) => {
-      touchEndX = e.changedTouches[0].screenX;
-      handleSwipe();
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      const dy = e.changedTouches[0].screenY - touchStartY;
+      handleSwipe(dx, dy);
     }, { passive: true });
 
-    function handleSwipe() {
+    function handleSwipe(dx, dy) {
       const swipeThreshold = 50;
-      const visibleCards = getVisibleCardsCount();
-      const maxIndex = Math.max(0, cards.length - visibleCards);
-
-      if (touchStartX - touchEndX > swipeThreshold) {
-        if (currentIndex < maxIndex) {
-          currentIndex++;
-          updateCarousel();
-        }
-      } else if (touchEndX - touchStartX > swipeThreshold) {
-        if (currentIndex > 0) {
-          currentIndex--;
-          updateCarousel();
-        }
-      }
+      // Ignore mostly-vertical gestures: they are page scrolls that drifted sideways
+      if (Math.abs(dx) < swipeThreshold || Math.abs(dx) < Math.abs(dy)) return;
+      goTo(dx < 0 ? currentIndex + 1 : currentIndex - 1);
     }
 
     window.addEventListener('resize', updateCarousel);
