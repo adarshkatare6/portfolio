@@ -18,13 +18,30 @@
   <meta property="og:title" content="Adarsh Katare | AI &amp; ML Developer">
   <meta property="og:description"
     content="Building intelligent systems and scalable applications. Browse my recent machine learning and full-stack projects.">
-  <meta property="og:image" content="https://adarshkatare6.github.io/adarsh-portfolio/assets/portfolio-screenshot.jpg">
+  <meta property="og:image" content="https://adarshkatare6.github.io/adarsh-portfolio/image/adarsh1.jpg">
 
   <!-- Twitter -->
-  <meta property="twitter:card" content="summary_large_image">
-  <meta property="twitter:title" content="Adarsh Katare | AI &amp; ML Developer">
-  <meta property="twitter:description"
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Adarsh Katare | AI &amp; ML Developer">
+  <meta name="twitter:description"
     content="Building intelligent systems and scalable applications. Browse my recent machine learning and full-stack projects.">
+  <meta name="twitter:image" content="https://adarshkatare6.github.io/adarsh-portfolio/image/adarsh1.jpg">
+
+  <!-- Favicon -->
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ef233c'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='28' font-weight='700' text-anchor='middle' fill='%23fff'%3EAK%3C/text%3E%3C/svg%3E">
+
+  <!-- Apply the saved theme before first paint (prevents a dark flash for light-theme visitors) -->
+  <script>
+    // Lets CSS hide scroll-reveal content only when JS is actually running
+    document.documentElement.classList.add('js');
+    try {
+      var savedTheme = localStorage.getItem('portfolio-theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      }
+    } catch (e) { /* storage unavailable: keep default dark theme */ }
+  </script>
 
   <!-- Three.js Library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -103,7 +120,7 @@
           <div class="hero-tag">ナマステ</div>
           <h1 class="hero-title">ADARSH KATARE</h1>
           <p class="hero-subtitle">AI &amp; ML Developer</p>
-          <p class="hero-description">Teaching machine <span class="word-predict"> to Predict, Generate and Build</span>
+          <p class="hero-description">Teaching machines <span class="word-predict"> to Predict, Generate and Build</span>
           </p>
 
           <!-- Hero Action Buttons -->
@@ -512,7 +529,7 @@
                   <li>Developed a Linux command correction chatbot by fine-tuning Meta LLaMA models on Hugging Face
                     datasets, achieving 94.4% accuracy in suggesting valid shell commands across diverse user inputs.
                   </li>
-                  <li>Explored Google Colab and cloud servers for NLP and efficient model hosting with scalability upto
+                  <li>Explored Google Colab and cloud servers for NLP and efficient model hosting with scalability up to
                     12.5%</li>
                   <li>Achieved 94.4% accuracy on shell command suggestions.</li>
                 </ul>
@@ -710,7 +727,7 @@
       <div class="profiles-grid">
 
         <!-- LinkedIn -->
-        <a href="https://www.linkedin.com/in/adarsh-katare-b1ba852ab/" target="_blank" rel="noopener"
+        <a href="https://www.linkedin.com/in/adarsh-katare/" target="_blank" rel="noopener"
           class="profile-card" id="profile-linkedin">
           <div class="profile-icon-wrapper" style="background: #e8f0fe;">
             <img src="image/linkedin.png" alt="LinkedIn">
@@ -728,7 +745,7 @@
         </a>
 
         <!-- LeetCode -->
-        <a href="https://leetcode.com/u/adarshkatare/" target="_blank" rel="noopener" class="profile-card"
+        <a href="https://leetcode.com/u/adarsh_katare6/" target="_blank" rel="noopener" class="profile-card"
           id="profile-leetcode">
           <div class="profile-icon-wrapper" style="background: #f0f0f0;">
             <img src="image/Leetcode.png" alt="LeetCode">
@@ -862,7 +879,8 @@
   </footer>
 
   <!-- Lucide Icon Library -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Pinned: lucide 1.x removed the github/linkedin brand icons used on this page -->
+  <script src="https://unpkg.com/lucide@0.577.0/dist/umd/lucide.min.js"></script>
   <!-- Main Logic -->
   <script src="script.js"></script>
 </body>
